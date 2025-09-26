@@ -1,0 +1,72 @@
+import React, { useState } from "react";
+import { checkText } from "./safety";
+
+const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent";
+const apiKey = "AIzaSyAuwsAW8zXZ2iHi9kpp1_5hkUSREti7N5k"; // 🔑 التوكن مدمج هنا
+
+export default function Chat() {
+  const [messages, setMessages] = useState([
+    { id: 1, from: "xp", text: "👋 أهلاً! أنا XP-GPT (مدعوم بـ Gemini Free). اسألني عن الأمن السيبراني الدفاعي أو أوامر كالي." }
+  ]);
+  const [input, setInput] = useState("");
+
+  async function sendMessage() {
+    const text = input.trim();
+    if (!text) return;
+
+    // فحص النص
+    const verdict = checkText(text);
+    if (!verdict.allowed) {
+      setMessages((prev) => [
+        { id: Date.now(), from: "xp", text: "⚠️ هذا السؤال غير مسموح (يتعلق بهجوم أو برمجيات خبيثة)." },
+        ...prev
+      ]);
+      setInput("");
+      return;
+    }
+
+    // أضف رسالة المستخدم
+    setMessages((prev) => [{ id: Date.now(), from: "user", text }, ...prev]);
+    setInput("");
+
+    try {
+      const res = await fetch(`${GEMINI_API_URL}?key=${apiKey}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            { role: "user", parts: [{ text }] }
+          ]
+        })
+      });
+
+      const data = await res.json();
+      const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "❌ لم أتمكن من الرد.";
+
+      setMessages((prev) => [{ id: Date.now(), from: "xp", text: reply }, ...prev]);
+    } catch (err) {
+      setMessages((prev) => [{ id: Date.now(), from: "xp", text: "🚨 خطأ: تحقق من المفتاح أو الاتصال." }, ...prev]);
+    }
+  }
+
+  return (
+    <div>
+      <div className="chat-box">
+        {messages.map((m) => (
+          <div key={m.id} className={`bubble ${m.from}`}>{m.text}</div>
+        ))}
+      </div>
+
+      <div className="input-row">
+        <input
+          type="text"
+          placeholder="اكتب رسالتك..."
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+        />
+        <button onClick={sendMessage}>إرسال</button>
+      </div>
+    </div>
+  );
+}
